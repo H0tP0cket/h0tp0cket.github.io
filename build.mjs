@@ -403,10 +403,7 @@ function build() {
     </header>
     <div class="about-body">
       <p>
-        I'm a student at Berkeley. I've been building things on the internet since I was a kid making Minecraft mods. Right now I'm mostly interested in agent behavior/continual learning and am trying to learn through doing.
-      </p>
-      <p>
-        Outside of that, I like hiking, lifting, poker, the NBA, playing video games, and consuming all forms of media (TV, Movies, Animanga/hwa, Web/Light Novels, Books, etc.).
+        I'm a student at Berkeley. Right now I'm mostly interested in agent behavior/continual learning and am trying to learn through doing.
       </p>
       <p>
         Using this site to write about things I'm working on or find interesting.
