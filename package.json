@@ -1,0 +1,14 @@
+{
+  "name": "h0tp0cket-github-io",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "serve": "npx --yes serve dist -l 4173",
+    "dev": "node build.mjs && python3 -m http.server 4173 --directory dist"
+  },
+  "dependencies": {
+    "marked": "^15.0.0"
+  }
+}

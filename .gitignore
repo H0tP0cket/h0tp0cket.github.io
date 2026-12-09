@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.DS_Store
+*.pyc
+__pycache__/
+
+# Local unpublished draft post & figures (keep private until ready to publish)
+posts/2026-12-08-stuck-agents-verification-blindness.md
+assets/img/post1/
+scripts/generate_post1_figures.py
