@@ -11,8 +11,8 @@ const SITE = {
   title: "Sid",
   author: "Sid",
   affiliation: "UC Berkeley",
-  handle: "@tekcoptoH",
-  xUrl: "https://x.com/tekcoptoH",
+  handle: "@sidsri0",
+  xUrl: "https://x.com/sidsri0",
   githubUrl: "https://github.com/H0tP0cket",
   baseUrl: "https://h0tp0cket.github.io",
   description:
@@ -161,7 +161,7 @@ function renderShell({
       <nav class="site-nav" aria-label="Primary">
         <a href="/"${activeNav === "about" ? ' class="active"' : ""}>about</a>
         <a href="/notes/"${activeNav === "notes" ? ' class="active"' : ""}>notes</a>
-        <a href="${SITE.xUrl}" target="_blank" rel="noopener">x (@tekcoptoh)</a>
+        <a href="${SITE.xUrl}" target="_blank" rel="noopener">x (@sidsri0)</a>
         <a href="${SITE.githubUrl}" target="_blank" rel="noopener">github</a>
       </nav>
     </div>

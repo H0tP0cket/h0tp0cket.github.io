@@ -4,7 +4,7 @@ slug: "offline-replays-reverse-live-agent-fixes"
 subtitle: "Why frozen trajectory replays predicted paired confirmation would hurt under noisy feedback, while live closed-loop runs flipped the sign."
 summary: "Offline replays across 1.52M archived submissions and shadow replays of my own noisy runs predicted that paired confirmation hurts fixed-budget search. In a 48-run live pilot on muse-ember-1.1, live confirmation flipped the sign (+5.5 final score, +4.3 discovery) despite burning 34% of evaluations on retests, because protecting the live incumbent compounds across later proposals."
 date: "2026-12-17"
-updated: "2026-12-17"
+updated: "2026-12-18"
 og_image: "/assets/img/post5/fig1_offline_vs_live_reversal.png"
 thumb: "/assets/img/post5/fig1_offline_vs_live_reversal.png"
 ---
@@ -42,7 +42,7 @@ That landed the pilot cleanly in the preregistered inconclusive zone. At moderat
 
 ## Ranking online loops offline
 
-This is the third time in my logs that a frozen or single-step proxy mispredicted a live closed-loop agent. Single-step score-flip prompts (`n = 220` across Codex and Claude) showed a +50 percentage-point abandonment jump right across zero (+0.05 sigma vs -0.05 sigma) and 80% to 100% compulsive retesting under factual noise warnings, whereas code retention dominated the live runs. In [my earlier stall work](/notes/wiping-chat-didnt-fix-stuck-agents/), an external Opus observer chose to rewind in 18 of 28 offline trajectory reviews, yet running its live choices solved 2/6, tying plain continuation. Here, frozen shadow replay predicted a -1.1 point loss while the live loop produced a +5.5 point gain.
+This is the third time in my logs that a frozen or single-step proxy mispredicted a live closed-loop agent. Single-step score-flip prompts (`n = 220` across Codex and Claude) showed a +50 percentage-point abandonment jump right across zero (+0.05 sigma vs -0.05 sigma) and 80% to 100% compulsive retesting under factual noise warnings, whereas code retention dominated the live runs. In my earlier Terminal-Bench 4 stall experiments, an external Opus observer chose to rewind in 18 of 28 offline trajectory reviews, yet running its live choices solved 2/6, tying plain continuation. Here, frozen shadow replay predicted a -1.1 point loss while the live loop produced a +5.5 point gain.
 
 Offline replays stay useful when extra verification does not alter the trajectory, such as rechecking the top 2 finalists at the end of a run (adding +2 evaluations captured almost the full benefit of doubling the budget on the H100 corpus: 0.92% loss vs 0.90% at 48 evals, compared to 1.01% greedy). Once a selection or filtering rule changes the file or conversation fed into the next prompt, frozen-log rankings can point backwards, so any online policy needs a closed-loop check before you ship it.
 
