@@ -1,24 +1,24 @@
 ---
-title: "how a 12kb bug faked 936 agent runs"
+title: "An early warning for failed agent runs disappeared after an audit"
 slug: "12kb-bug-faked-936-agent-runs"
-subtitle: "Why simple activity signals that looked predictive of failing runs collapsed to 0.50 AUROC once I audited my parser and prefix windows."
-summary: "An early scan of coding-agent traces made simple edit-ratio heuristics look predictive of failure. Auditing 936 non-oracle runs turned up a size_bytes > 12000 parser bug dropping 3.6% of tool calls (mostly large heredoc edits), stopping-length bias, and 96 mixed-in oracle runs; fixing all three collapsed pre-submit predictors straight to a 0.50 coin flip."
+subtitle: "Simple activity measures looked predictive until parser and timing issues were corrected."
+summary: "An apparent early warning of failed coding-agent runs disappeared after an audit found a parser cutoff, stopping-length bias, and oracle runs mixed into the data."
 date: "2026-12-09"
-updated: "2026-12-18"
+updated: "2026-12-23"
 og_image: "/assets/img/post2/fig1_signal_collapse.png"
 thumb: "/assets/img/post2/fig1_signal_collapse.png"
 canary: "true"
 ---
 
-I wanted a cheap, no-LLM stall detector for my Terminal-Bench 4 runs using basic shell telemetry like edit share, step count, and test frequency. My first script made edit share look predictive across 11 of 14 task-model pairs, until an audit across 936 non-oracle runs caught three silent bugs in my own pipeline. Once fixed, every shallow pre-failure metric collapsed straight to a 0.50 coin flip.
+I tried to predict whether a coding-agent run would fail using simple activity measures such as edits and commands. I tracked edit share, step count and test frequency in Terminal-Bench 4 without using a second model.
 
-Only two signals survived the audit, and both appeared only after a run had already failed its first submission. Resubmitting without modifying any file was a sharp but rare flag, while re-editing the same file over and over showed a weak split (0.629 macro AUROC, where 0.50 is random chance and 1.00 is perfect separation).
+After fixing a parser cutoff, matching runs by stage and excluding oracle runs, I found no reliable early warning. Before the first submission, edit share scored 0.506 AUROC within matched checkpoint and protocol groups (0.50 is chance, 1.00 is perfect separation). Two signals appeared only after a failed submission. Resubmitting without edits was rare, and repeated edits to one file were a weak predictor.
 
 ## An apparent early signal
 
 My first pass scanned 587 completed runs across 14 mixed task-model pairs. Passing runs showed a higher edit share (fraction of shell commands modifying files) in 11 of 14 pairs, while failing runs issued more total commands in 9 of 14 pairs and hit more tool-format errors in 10 of 14 pairs.
 
-Before trusting that pattern as an online stall trigger, I audited the full pool of 936 non-oracle worker runs (76 natural runs and 860 branches across original DeepSeek V4.1 Flash, Claude Opus 5.5 at medium effort, and Claude Haiku 5.5, with zero Oct 17 snapshot runs). Three quiet confounds were doing almost all of the work.
+Before trusting that pattern as an online stall trigger, I audited the full pool of 936 non-oracle worker runs (76 natural runs and 860 branches across original DeepSeek V4.1 Flash, Claude Opus 5.5 at medium effort, and Claude Haiku 5.5, with zero Oct 17 snapshot runs).
 
 ## Three pipeline confounds
 
@@ -62,7 +62,7 @@ In Window A (before the first submission and on fixed `1..K` prefixes), zero sha
 In Window B (between a failed submit #1 and submit #2), only two signals remained:
 
 1. **Resubmitting with zero edits.** Under workspace-fail feedback, 0/40 (0.0%) passing runs resubmitted without modifying any file versus 16/172 (9.3%) failing runs (`p < 1e-5`). The signal is clean and obvious, with low coverage.
-2. **Repeatedly editing the same file.** Among runs that made at least one edit between submissions, re-editing the same file predicted failure with an inverted AUROC of 0.629 macro and 0.624 weighted (`p = 0.0013` within exact checkpoint and protocol cells), and 0.607 macro / 0.578 weighted under LOTO. That reflects real tunnel vision, yet remains too noisy on its own to trigger expensive interventions.
+2. **Repeatedly editing the same file.** Among runs that made at least one edit between submissions, re-editing the same file predicted failure with an inverted AUROC of 0.629 macro and 0.624 weighted (`p = 0.0013` within exact checkpoint and protocol cells), and 0.607 macro / 0.578 weighted under LOTO. This pattern alone is too noisy to justify an expensive intervention.
 
 ## Even LLM monitors miss stalls
 

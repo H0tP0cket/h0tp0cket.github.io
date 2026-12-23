@@ -1,18 +1,24 @@
 ---
-title: "witness: training a 20b model to write regression tests"
+title: "Witness: training a 20B model to write regression tests"
 slug: "witness-20b-regression-tests"
-subtitle: "Fine-tuning GPT-OSS-20B with offline GRPO to draft executable Python regression tests in 33 minutes on one H200."
-summary: "I fine-tuned GPT-OSS-20B with Halo offline GRPO on 170 balanced groups (33 minutes on one H200) to write standalone pytest regression tests. On 80 held-out working patches from 75 unseen Python repos, Witness confirmed 46/80 tests vs 36/80 for Base (+12.5 pp) using 24.6% fewer output tokens (1.70x efficiency), while ablations map where single-stage RL plateaus."
+subtitle: "Fine-tuning a model to make tests for proposed bug fixes, then evaluating it on held-out patches."
+summary: "I fine-tuned a 20B model to write regression tests for proposed bug fixes. On 80 held-out patches, it produced 46 confirmed tests versus 36 for the base model, using fewer output tokens. Ablations explore where the training approach plateaus."
 date: "2026-12-14"
-updated: "2026-12-17"
+updated: "2026-12-23"
 og_image: "/assets/img/post4/fig1_witness_heldout.png"
 thumb: "/assets/img/post4/fig1_witness_heldout.png"
 code_url: "https://github.com/H0tP0cket/halo/tree/release-1213/competition/verifier/release"
 ---
 
-I fine-tuned OpenAI's GPT-OSS-20B (`unsloth/gpt-oss-20b-BF16`) with White Circle's Halo offline GRPO to write executable Python regression tests for proposed bug fixes. Given a real GitHub issue, relevant repository files, and a candidate patch, the model generates a standalone `pytest` test that should fail on the buggy repository and pass once the bug is fixed. Training ran for 84 optimizer steps and 32 minutes 51 seconds on a single H200 using attention-only LoRA (rank 64, alpha 128) on 170 balanced groups (665 completions across 115 repositories). You can inspect live examples in the [interactive Space](https://huggingface.co/spaces/sidsri06/patch-replay), download the [model weights](https://huggingface.co/sidsri06/halo-patch-replay-20b) and [evaluation dataset](https://huggingface.co/datasets/sidsri06/halo-patch-replay-eval), or review the [release code](https://github.com/H0tP0cket/halo/tree/release-1213/competition/verifier/release).
+A regression test should fail on the buggy code and pass after the fix. I trained Witness to draft standalone `pytest` tests from a Python issue, relevant repository files and a candidate patch.
 
-On 80 sealed held-out working patches from 75 unseen Python repositories (`Test80`; up to 3 attempts, stopping at the first test that passes sandbox checks before and after the candidate patch), Witness produced 46/80 (57.5%) confirmed regression tests versus 36/80 (45.0%) for Base (+12.5 percentage points, 95% CI [+5.0, +21.3]). It also used 24.6% fewer output tokens (311k vs 413k), a 1.70x gain in confirmed tests per million output tokens (1.84x and 44/80 vs 32/80 with a White Circle quality screen). Across all 6 permutations of seeds 42, 43, and 44, Witness in 2 tries (40 to 44 confirmed tests) beat Base in 3 tries (36 to 37).
+On 80 sealed working patches from 75 unseen repositories (`Test80`), Witness produced 46 confirmed tests (57.5%) versus 36 (45.0%) for the base model, a gain of 12.5 percentage points (95% CI +5.0 to +21.3). I allowed up to three attempts per patch, stopped at the first test that failed before the patch and passed afterward, then checked it against the hidden maintainer fix.
+
+This measures test drafting on working patches. Witness still missed many incomplete fixes, limiting its usefulness for autonomous patch approval.
+
+I fine-tuned OpenAI’s GPT-OSS-20B (`unsloth/gpt-oss-20b-BF16`) with White Circle’s Halo offline GRPO and attention-only LoRA (rank 64, alpha 128). Training took 84 optimizer steps and 32 minutes 51 seconds on one H200 using 170 balanced groups (665 completions across 115 repositories).
+
+You can inspect live examples in the [interactive Space](https://huggingface.co/spaces/sidsri06/patch-replay), download the [model weights](https://huggingface.co/sidsri06/halo-patch-replay-20b) and [evaluation dataset](https://huggingface.co/datasets/sidsri06/halo-patch-replay-eval), or review the [release code](https://github.com/H0tP0cket/halo/tree/release-1213/competition/verifier/release).
 
 ## Why base tests fail quietly
 
@@ -28,7 +34,7 @@ To evaluate the practical developer workflow without touching ground truth durin
 
 <figure>
   <img src="/assets/img/post4/fig1_witness_heldout.svg" alt="Two-panel chart on 80 sealed held-out working patches across 75 unseen Python repositories. Left shows confirmed regression tests across 1, 2, and 3 tries: Base rises from 23/80 (28.8%) to 34/80 (42.5%) to 36/80 (45.0%), while Witness rises from 34/80 (42.5%) to 43/80 (53.8%) to 46/80 (57.5%, +12.5 pp, 95% CI [+5.0, +21.3]), beating Base in 2 tries across all 6/6 seed orderings. Right shows confirmed tests per million output tokens: Base 87.1 vs Witness 147.7 (1.70x unfiltered) and Base 73.8 vs Witness 136.0 (1.84x with White Circle screen)." />
-  <figcaption><strong>Figure 1.</strong> Sealed held-out workflow on 80 working patches from 75 unseen repositories (seeds 42, 43, 44; stop on first test failing pre-patch and passing post-patch, then verify once against the hidden maintainer fix). Left: Witness raises confirmed regression tests at every budget (34 vs 23 at k=1, 43 vs 34 at k=2, 46 vs 36 at k=3, +12.5 pp) and beats Base's 3-try score in 2 tries across all 6/6 seed permutations. Right: Witness spends 24.6% fewer output tokens (311k vs 413k), yielding 1.70x output-token efficiency unfiltered (1.44x total tokens including input) and 1.84x with a White Circle quality screen (44/80 vs 32/80).</figcaption>
+  <figcaption><strong>Figure 1.</strong> Sealed held-out workflow on 80 working patches from 75 unseen repositories (seeds 42, 43, 44; stop on first test failing pre-patch and passing post-patch, then verify once against the hidden maintainer fix). Left: Witness raises confirmed regression tests at every budget (34 vs 23 at k=1, 43 vs 34 at k=2, 46 vs 36 at k=3, +12.5 pp). Across all six seed orders, Witness confirmed 40 to 44 tests in two tries versus 36 to 37 for Base in three. Right: Witness spends 24.6% fewer output tokens (311k vs 413k), yielding 1.70x output-token efficiency unfiltered (1.44x total tokens including input) and 1.84x with a White Circle quality screen (44/80 vs 32/80).</figcaption>
 </figure>
 
 The full paired `Test80` benchmark tests every issue on both a working patch and an incomplete broken patch in separate unlabeled prompts across 3 seeds (480 attempts per model; medium reasoning, temperature 0.6, top-p 0.95, 3,072-token cap). Its main metric, Exact, requires a generated test to fail on the original repository, pass on the hidden maintainer fix, and match the candidate patch (pass if working, fail if broken), counting truncations and timeouts as zero. Held-out Exact rose from 20.8% (100/480) to 26.5% (127/480, +5.6 pp, 95% repo-clustered CI [+2.3, +8.9]), beating Base on all 3 seeds, with working-patch verification climbing from 31.7% to 40.8% (+9.2 pp).

@@ -1,55 +1,77 @@
 ---
-title: "offline replays got the sign backwards on noisy agent search"
+title: "Offline replay and live agent search gave opposite results"
 slug: "offline-replays-reverse-live-agent-fixes"
-subtitle: "Why frozen trajectory replays predicted paired confirmation would hurt under noisy feedback, while live closed-loop runs flipped the sign."
-summary: "Offline replays across 1.52M archived submissions and shadow replays of my own noisy runs predicted that paired confirmation hurts fixed-budget search. In a 48-run live pilot on muse-ember-1.1, live confirmation flipped the sign (+5.5 final score, +4.3 discovery) despite burning 34% of evaluations on retests, because protecting the live incumbent compounds across later proposals."
+subtitle: "With 24 evaluations per run, retesting scored lower in frozen replay and higher in a four-task live pilot."
+summary: "Retesting apparent wins lowered the mean final score by 1.1 points in replay. In live search it scored 5.5 points higher, mostly on one task. The pilot could not isolate why."
 date: "2026-12-17"
-updated: "2026-12-18"
+updated: "2026-12-23"
 og_image: "/assets/img/post5/fig1_offline_vs_live_reversal.png"
 thumb: "/assets/img/post5/fig1_offline_vs_live_reversal.png"
 ---
 
-When testing retesting rules for autonomous optimization agents under noisy scores, frozen offline trajectory replays gave a unanimous verdict: spending fixed evaluation budget to retest apparent wins loses badly to plain noisy greedy search because every retest sacrifices a new candidate edit. That prediction held across 1.52 million archived optimization submissions (including 438 real H100 GPU kernel timing trajectories) and held again when I shadow-replayed my own noisy runs. Once I put paired confirmation inside the live agent loop across 48 runs on Meta's `muse-ember-1.1` (4 tasks, 24 evaluations per run, $3.62 total), the sign reversed: live paired confirmation beat plain noisy greedy by +5.5 points on final kept score (40.3 vs 34.8) and +4.3 points on best true solution discovered (42.4 vs 38.1), even after burning 34% of its budget on retests (15.8 new proposals vs 24.0).
+An agent searching for a better solution has a fixed evaluation budget and noisy scores. Should it spend some of that budget rechecking a promising candidate, or use every evaluation to try a new one?
 
-Three Oct to Dec 2026 papers already established the main selection-noise effects in LLM optimization loops: winner's curse and lock-in ([Hu and Tang, 2026](https://arxiv.org/abs/2610.09239)), explore-versus-confirm budget misallocation ([Karim and Keon, 2026](https://arxiv.org/abs/2610.25111)), and statistical accept rules ([Jalaian and Dasari, 2026](https://arxiv.org/abs/2612.15967)). I am not claiming any of those as new. My pilot actually tested a narrower question, whether noisy scores independently corrupt an agent's reasoning even after fixing which code gets kept, landed inconclusive on that hypothesis, and turned up a sharper evaluation lesson along the way.
+I compared **noisy greedy search**, which keeps an edit if its score beats the current file’s, with **paired confirmation**, which retests both files after an apparent win. Each retest costs one evaluation. Replaying 12 frozen greedy runs put confirmation **1.1 points behind** on mean final score. Running it live put it **5.5 points ahead**.
 
 <div class="note-block">
-  <strong>Small-N caveat:</strong> The live pilot covers 4 optimization tasks across 3 families (VLIW stock, VLIW v7, AHC014, and telemetry compression) with 3 seeds per arm (12 runs per arm, 48 total, 0 errors, 0 private-score leaks) on one model (<code>muse-ember-1.1</code>). Independent tasks are the real unit of proof, so 4-task confidence intervals are wide (clean vs noisy discovery 95% CI [-3.5, +21.1] across 4 tasks; [+0.3, +17.3] across 12 paired runs).
+  <strong>Most of the live difference came from one task.</strong> Confirmation finished 19.4 points ahead on VLIW stock and 0.1 to 1.6 points ahead on each of the other three tasks. The exploratory 95% t interval for the mean difference across four tasks was −9.3 to +20.3 points. Two tasks share the VLIW family. More seeds on these tasks cannot tell us how well the result generalizes.
 </div>
 
-## Separating discovery from selection
+## What the agent saw and what I measured
 
-To track where noise does its damage, every trajectory splits cleanly into three task-normalized numbers (where the starting checkpoint equals 0 and a strong reference equals 100): best true quality ever proposed across all valid edits (`D`), true quality of the final kept file (`F`), and selection regret (`S = D - F`). Total noise damage breaks apart with zero remainder as `(F_clean - F_noisy) = (D_clean - D_noisy) + (S_noisy - S_clean)`.
+I ran Meta’s `muse-ember-1.1` on VLIW stock, VLIW v7, AHC014 and telemetry compression, with three seeds per task in each of four arms. All 48 runs used 24 evaluations each ($3.62 total). The run summaries recorded zero API errors and zero private-score leaks.
 
-Under per-task calibrated noise (0.35% on telemetry, 2.4% on VLIW v7, 3.0% on AHC014, and 12.6% on VLIW stock), plain noisy greedy lost 12.1 points on final quality relative to clean scores (46.9 down to 34.8). Worse discovery accounted for 8.8 points (72.5% of the total drop, 46.9 down to 38.1), appearing on all 4 tasks and scaling with the realized ratio of noise to median clean improvement step: +0.7 points on telemetry (0.54x), +4.2 on AHC014 (2.50x), +12.6 on VLIW v7 (2.32x), and +17.7 on VLIW stock (9.27x).
+- **Clean scores** showed the agent the true score and kept the best file.
+- **Noisy greedy** used noisy scores for both feedback and selection.
+- **Paired confirmation** used noisy feedback and spent part of the same budget rechecking apparent wins.
+- **Oracle retention** showed noisy scores in chat while the harness kept the file with the best true score among that run’s proposals.
 
-## Why offline replays flip sign
-
-Offline replay freezes the sequence of future proposals, so any evaluation spent retesting can only shrink the candidate pool you get to inspect. Across 438 real H100 GPU kernel timing trajectories at 24 evaluations, offline paired confirmation lost 7.0% versus 1.0% for plain greedy (+6.0 percentage points worse, 95% CI [+5.1, +7.0]), losing 6.2% to sacrificing 5.8 exploration slots and only 0.8% to selection error. Across 1,215 solo trajectories over 25 tasks at 3x-step noise, fixed-budget paired confirmation lost 1.95 sigma versus 0.26 sigma for greedy. Shadow-replaying my own 12 live noisy trajectories gave the exact same wrong prediction, dropping final score from 34.8 down to 33.7.
-
-Inside a live closed loop, future edits are not frozen: every new proposal mutates whatever file the harness currently keeps as the incumbent. Plain noisy greedy suffered false rejects that stranded it on stale code and false accepts that overwrote working code with lucky regressions. Live paired confirmation spent 8.2 evaluations per run retesting apparent wins (leaving 15.8 proposals instead of 24.0), yet keeping bad edits out of the working file compounded across every subsequent step. Truncating clean search to the exact same 15.8 proposals narrowed the discovery gap between clean search and live paired confirmation to 0.4 points (42.8 vs 42.4).
+I normalized each task so the starting checkpoint scored 0 and a strong reference scored 100. **Discovery** (`D`) is the best true score among all valid proposals, including rejected edits. **Final score** (`F`) is the true score of the file kept at the end. **Selection regret** (`S = D − F`) measures how much better the best proposal was.
 
 <figure>
-  <img src="/assets/img/post5/fig1_offline_vs_live_reversal.svg" alt="Two-panel chart. Left compares frozen shadow replay on the 12 noisy runs (paired confirmation dropping final quality from 34.8 to 33.7, -1.1 pts) against the live closed-loop result on muse-ember-1.1 (live paired confirmation jumping final quality from 34.8 to 40.3, +5.5 pts, and discovery from 38.1 to 42.4 despite burning 34% of evaluations on retests). Right shows best discovered quality D across all 4 tasks (telemetry, AHC014, VLIW v7, VLIW stock) for Clean scores, Noisy greedy, Live paired confirmation, and Oracle clean retention." />
-  <figcaption><strong>Figure 1.</strong> Left: sign reversal between offline replay and closed-loop execution on <code>muse-ember-1.1</code> (48 runs, 24 evaluations/run). Shadow-replaying the 12 live noisy trajectories predicted paired confirmation would lower final score (-1.1 pts, mirroring larger offline corpora), while running paired confirmation live lifted final score by +5.5 pts (34.8 to 40.3) and discovery by +4.3 pts (38.1 to 42.4) despite spending 34% of evaluations on retests. Right: per-task discovery across all four arms; Oracle clean retention matched or beat Clean scores on 3 of 4 tasks, failing only on extreme-noise VLIW stock (12.6% sigma).</figcaption>
+  <img src="/assets/img/post5/fig1_offline_vs_live_reversal.svg" alt="Paired confirmation versus noisy greedy at 24 evaluations. Mean final score fell from 34.8 to 33.7 in frozen replay and rose from 34.8 to 40.3 live. Live discovery averaged 42.4 versus 38.1. Oracle retention averaged higher discovery than clean scores on three tasks and lower on VLIW stock. The per-task table below gives all four arms." />
+  <figcaption><strong>Figure 1.</strong> The upper panel uses the same noisy greedy baseline for both comparisons. The lower panel shows mean discovery across three seeds per task and arm. Oracle retention and clean search could generate different edits, so their comparison cannot isolate the effect of noisy feedback on reasoning.</figcaption>
 </figure>
 
-## Why I paused this branch
+## What a frozen replay leaves out
 
-The fourth arm tested my original cognitive-distortion question directly: in Oracle clean retention, the agent still saw noisy scores in its chat history while the harness secretly kept whichever code file had the true highest score. If noisy feedback in chat were independently derailing the agent's thinking, keeping the true best file should still leave a large discovery deficit. Instead, Oracle clean retention matched or beat Clean scores on 3 of 4 tasks (VLIW v7: 59.4 vs 58.0; AHC014: 45.9 vs 42.5; telemetry: 46.3 vs 41.0). It dropped only on extreme-noise VLIW stock (9.3x step size: 21.6 vs 46.2), where 2 of 3 seeds also hit 5 and 8 pre-score crashes alongside explicit score-driven abandonment.
+In replay, the order of proposals is fixed. Retesting can improve which file wins, but it also leaves fewer proposals to choose from. In live search the agent edits the file it kept. Rejecting a good edit or accepting a regression can change what the agent tries next.
 
-That landed the pilot cleanly in the preregistered inconclusive zone. At moderate noise (roughly 2.3x to 2.5x step size), code-state retention accounts for nearly all live discovery damage, and isolating any pure belief scar would require matched-code counterfactuals at high noise. Paired with the three Oct to Dec 2026 papers already covering selection noise and accept rules, pausing this branch saved roughly $200 that would have chased a crowded, narrow effect.
+Live confirmation used 8.2 evaluations per run on retests (34%), leaving 15.8 new proposals on average versus 24 for greedy. Even so, discovery averaged 42.4 versus 38.1 (+4.3 points). Truncating clean runs to the corresponding proposal counts brought clean discovery down from 46.9 to 42.8, within 0.35 points of confirmation (42.761 vs 42.413 before rounding). Matching counts still leaves different files and histories.
 
-## Ranking online loops offline
+I also tested the budget tradeoff in two subsets of an archive of 1,520,771 submitted attempts. Both comparisons used 24 evaluation slots and measured shortfall from the best candidate in the full window. Lower is better.
 
-This is the third time in my logs that a frozen or single-step proxy mispredicted a live closed-loop agent. Single-step score-flip prompts (`n = 220` across Codex and Claude) showed a +50 percentage-point abandonment jump right across zero (+0.05 sigma vs -0.05 sigma) and 80% to 100% compulsive retesting under factual noise warnings, whereas code retention dominated the live runs. In my earlier Terminal-Bench 4 stall experiments, an external Opus observer chose to rewind in 18 of 28 offline trajectory reviews, yet running its live choices solved 2/6, tying plain continuation. Here, frozen shadow replay predicted a -1.1 point loss while the live loop produced a +5.5 point gain.
+- **Repeated H100 kernel timings.** Across 438 solo histories, confirmation lost 7.01% versus 1.01% for greedy. The difference was 6.0 percentage points (exploratory 95% cluster bootstrap interval +5.1 to +7.0 across 56 source batches). Of the 7.01%, 6.19 points came from giving up 5.8 candidate slots and 0.82 from selection error. I used separate timing samples for selection and scoring. Charging a full slot for a timing repeat may overstate its cost.
+- **Simulated noise.** Across 1,215 solo histories from 25 source/task combinations, mean shortfall was 1.945 noise standard deviations for confirmation versus 0.260 for greedy. I added independent Gaussian noise scaled to three times a task’s median improvement step, with a 3% fallback for sparse data. These history-weighted averages depend on which candidates the original agents generated.
 
-Offline replays stay useful when extra verification does not alter the trajectory, such as rechecking the top 2 finalists at the end of a run (adding +2 evaluations captured almost the full benefit of doubling the budget on the H100 corpus: 0.92% loss vs 0.90% at 48 evals, compared to 1.01% greedy). Once a selection or filtering rule changes the file or conversation fed into the next prompt, frozen-log rankings can point backwards, so any online policy needs a closed-loop check before you ship it.
+## Why the mechanism remains unresolved
+
+My original question was whether noisy scores in chat change an agent’s reasoning independently of which file it keeps. I first measured how much of the clean-to-noisy gap appeared in discovery. By definition,
+
+`F_clean − F_noisy = (D_clean − D_noisy) + (S_noisy − S_clean)`.
+
+Noisy greedy finished 12.1 points below clean search (34.8 vs 46.9). Lower discovery accounted for 8.8 points (72.5%) and added selection regret for 3.3. The clean-minus-noisy discovery gaps were 0.7 points on telemetry, 4.2 on AHC014, 12.6 on VLIW v7 and 17.7 on VLIW stock. The 95% paired t interval for the mean gap was −3.5 to +21.1 across four task means, versus +0.3 to +17.3 across 12 task-seed pairs. The seeds repeat the same tasks.
+
+With oracle retention, mean discovery exceeded clean search on telemetry, AHC014 and VLIW v7. On VLIW stock, where noise was 9.27 times the median clean improvement step, it fell to 21.6 versus 46.2. The experiment log also records five and eight crashes before scoring in two of the three oracle runs.
+
+Under the preregistered decision rule, the result was **inconclusive**. Keeping better code could help later proposals, but each arm generated its own candidates. To isolate the effect of feedback, I’d need to vary the score shown at the same checkpoint, hold the next input file fixed and compare the next edits.
+
+Earlier work covers [winner’s curse and lock-in](https://arxiv.org/abs/2610.09239), [exploration versus confirmation](https://arxiv.org/abs/2610.25111) and [statistical acceptance rules](https://arxiv.org/abs/2612.15967). With the narrower mechanism still unresolved, I paused before spending an estimated $200 on follow-ups.
+
+## When I would use replay
+
+Replay can test a decision made after the last edit. On the H100 histories, rechecking the two finalists with two extra evaluations reduced mean loss to 0.92%, close to 0.90% for measuring every candidate twice (48 evaluations). Most of the two-finalist gain came from one task, SwinMLP.
+
+I’ve seen similar limits in two separate experiments. In a 220-prompt study with Codex and Claude, the models abandoned good edits 10% of the time at a displayed change of +0.05 noise standard deviations and 60% at −0.05, without a warning. With factual noise warnings, the models retested 55% of edits at each of those two scores and 80% to 100% in the other three conditions. Those prompts measured one decision. In Terminal-Bench 4, an Opus observer chose rewind in 18 of 28 offline reviews. Executing its choices live solved 2/6, tying plain continuation.
+
+When a decision changes the file or conversation the agent sees next, I’d check the ranking in live runs before relying on it.
 
 <details>
-  <summary>Raw 4-arm per-task table (muse-ember-1.1, 48/48 runs, $3.62 total)</summary>
+  <summary>Per-task means and replay results (48 live runs, 12 frozen histories)</summary>
 
-| Task / Summary | Noise (`sigma/step`) | Clean `D` / `F` | Noisy greedy `D` / `F` | Live paired confirm `D` / `F` (props) | Oracle clean retention `D` / `F` |
+Scores are discovery / final score. Parentheses in the confirmation column give mean proposal counts. Noise is the injected relative standard deviation, and `sigma/step` compares it with the median clean improvement step. The family mean weights the two VLIW tasks together. The equal-proposal row compares runs truncated to match confirmation’s proposal budget. Values are rounded independently.
+
+| Task / Summary | Noise (`sigma/step`) | Clean `D` / `F` | Noisy greedy `D` / `F` | Paired confirmation `D` / `F` (proposals) | Oracle retention `D` / `F` |
 | --- | --- | --- | --- | --- | --- |
 | `telemetry` (`0.35%`) | `0.54x` | `41.0` / `41.0` | `40.3` / `39.7` | `40.2` / `39.8` (`16.0`) | `46.3` / `46.3` |
 | `ahc014` (`3.0%`) | `2.50x` | `42.5` / `42.5` | `38.3` / `36.9` | `40.8` / `37.7` (`14.0`) | `45.9` / `45.9` |
@@ -58,7 +80,7 @@ Offline replays stay useful when extra verification does not alter the trajector
 | **4-task mean (24 evals)** | n/a | `46.9` / `46.9` | `38.1` / `34.8` | `42.4` / `40.3` (`15.8`) | `43.3` / `43.3` |
 | **3-family mean (24 evals)** | n/a | `45.2` / `45.2` | `38.5` / `36.0` | `41.8` / `39.8` (`15.6`) | `44.2` / `44.2` |
 | **Equal-proposal mean (`15.8`)** | n/a | `42.8` / `42.8` | `36.2` / `31.6` | `42.4` / `40.3` (`15.8`) | `40.3` / `40.3` |
-| **Shadow replay on Noisy runs** | n/a | n/a | `38.1` / `34.8` | n/a / `33.7` (`16.0`) | n/a |
+| **Frozen replay of noisy greedy** | n/a | n/a | `38.1` / `34.8` | n/a / `33.7` (`16.0`) | n/a |
 
 </details>
 
