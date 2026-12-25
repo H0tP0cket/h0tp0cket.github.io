@@ -1,0 +1,65 @@
+/* This note uses the same paper, ink and orange as the film. */
+article:has(#credit-replay) {max-width: 810px; margin-inline:auto}
+article:has(#credit-replay) h1 {text-wrap:balance}
+article:has(#credit-replay) .article-body {line-height:1.57}
+article:has(#credit-replay) figure {margin:1.65rem 0}
+article:has(#credit-replay) details {margin:1.4rem 0; padding-top:.55rem}
+article:has(#credit-replay) summary {font-size:.92rem; color:#8b300e}
+article:has(#credit-replay) strong {font-weight:600}
+article:has(#credit-replay) figure img {border:1px solid #eeeee8}
+.credit-math {font-family:Georgia,serif; text-align:center; padding:.9rem .3rem; margin:0 0 1rem; font-size:clamp(16px, 4vw, 23px); background:#fbfbf8; line-height:1.8}
+.credit-math i {color:#a6360b}
+#credit-replay, .credit-methods {font-family:"Helvetica Neue",Helvetica,sans-serif;background:#fbfbf8;border:1px solid #e2e3de;color:#131515;line-height:1.36}
+#credit-replay {padding:clamp(10px,3vw,26px)}
+#credit-replay .r-controls {display:flex;gap:6px;flex-wrap:wrap;margin-bottom:1rem}
+#credit-replay button {font:inherit;cursor:pointer;border:1px solid #d4d6d2;color:inherit;background:transparent;padding:0;border-radius:0}
+#credit-replay .r-controls button {font-size:.85rem;flex:auto;padding:9px 6px}
+#credit-replay .r-controls button[aria-pressed=true]{background:#131515;color:white;border-color:#131515}
+#credit-replay .r-main {display:grid;grid-template-columns: minmax(300px,1.4fr) 1fr;gap:5%;align-items:center}
+#credit-replay .r-grid {display:grid;grid-template-columns:1.32fr repeat(6,1fr); gap:4px;align-items:stretch;font: .83rem Menlo,monospace}
+#credit-replay .r-grid span {display:grid;place-content:center;color:#515753}
+#credit-replay .r-grid .r-label {grid-column:2/-1;letter-spacing:.05em;font-size:.7rem;margin-bottom:.1rem}
+#credit-replay .r-grid .r-first {font-size:.64rem;color:#595b5b}
+#credit-replay .r-grid button {aspect-ratio:1.2;font:1.05rem Menlo,monospace;color:#666;min-height:32px}
+#credit-replay .r-grid .r-own {border-color:#303030}
+#credit-replay .r-grid .r-pass {background:repeating-linear-gradient(-45deg,#ffebe0,#ffebe0 6px,#ffc5ae 6px,#ffc5ae 7px);color:#9b2c00;border-color:#e3490d}
+#credit-replay .r-grid button:hover {border-color:#e3490d}
+#credit-replay .r-grid [aria-pressed=true] {outline:2px solid #131515;outline-offset:0;color:white;background:#131515}
+#credit-replay .r-grid .r-pass[aria-pressed=true] {background:#c33805;outline-color:#c33805}
+#credit-replay button:focus-visible {box-shadow:0 0 0 3px #745edd;position:relative;z-index:1}
+#credit-replay output {display:block}
+#credit-replay output span {display:block;font-size:.88rem}
+#credit-replay output b {display:block;font-size:1.22rem;letter-spacing:-.035em;margin:.36rem 0}
+#credit-replay output small {display:block;margin-top:.75rem;font-size:.78rem;color:#545858}
+#credit-replay .r-count {font: .78rem Menlo,monospace;border-top:1px solid #d4d6d2;padding-top:.85rem;margin-top:1rem}
+.credit-methods {padding:0 clamp(12px,3vw,28px)}
+.credit-methods > div {display:grid;grid-template-columns:1fr 1fr;gap:1rem;align-items:center;padding:1.1rem 0}
+.credit-methods > div + div {border-top:1px solid #d4d6d2}
+.credit-methods b {display:block;margin-bottom:.32rem;font-size:1rem}
+.credit-methods small {display:block;color:#505453;font-size:.86rem}
+.credit-methods svg {width:100%;height:auto;max-width:365px;justify-self:center}
+@media (max-width:650px) {
+ #credit-replay .r-main {display:block}
+ #credit-replay .r-grid {max-width:365px;margin:0 auto 1rem}
+ #credit-replay output {border-top:1px solid #d4d6d2;padding-top:.65rem}
+ #credit-replay output b {font-size:1.1rem;margin:.1rem 0}
+ #credit-replay output small {margin-top:.3rem}
+ #credit-replay .r-count {margin-top:.6rem;padding-top:.6rem}
+ .credit-methods > div {grid-template-columns:1fr;gap:.4rem}
+ .credit-methods svg {max-width:310px}
+}
+#credit-replay .r-grid button {min-width:0; width:100%}
+#credit-replay .r-count {font-size:.73rem}
+@media (max-width:540px) {
+ article:has(#credit-replay) th {white-space:normal}
+ article:has(#credit-replay) td, article:has(#credit-replay) th {padding:.5rem .28rem; font-size:.81rem; line-height:1.36}
+ article:has(#credit-replay) th:first-child {width:44%}
+ article:has(#credit-replay) .article-header {margin-bottom:1.5rem; padding-bottom:1.25rem}
+ #credit-replay .r-grid {gap:3px;grid-template-columns:1.15fr repeat(6,minmax(0,1fr))}
+ #credit-replay .r-grid button {aspect-ratio:1.05;min-height:32px}
+ #credit-replay .r-grid .r-first {font-size:.55rem}
+}
+@media (max-width:365px) {
+ body:has(#credit-replay) .site-nav {gap:.65rem;font-size:.85rem}
+ #credit-replay .r-count {font-size:.68rem}
+}
