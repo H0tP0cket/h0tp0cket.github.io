@@ -80,6 +80,10 @@ In outcome-based [GRPO](https://arxiv.org/abs/2402.03300), the model generates s
 
 Fresh attempts let the agent adapt. Replay gives every candidate the same later code to work with. Could replay predict how well a fresh attempt would go?
 
+Think of two developers getting graded on different follow-up work. One gets a straightforward feature. The other inherits a mess. How much of the grade tells you who wrote the better first change?
+
+In an exploratory replay, I separated out differences between starting solutions. **Which ending I used explained about 89% of the remaining variation in scores** (89.2% on Qwen and 89.3% on gpt-oss). Giving both starts the same ending cancels out whatever makes that ending easier or harder for everyone. Statisticians call this a *paired block design*. The tests stay fixed. I’m sharing the actual code written for the next five requests.
+
 ### The math, with a real example
 
 Call the score for start A with ending C **R(A, C)**. If I use two shared endings, I average the two scores.
@@ -108,6 +112,8 @@ The maximum is 5.68559. The checks in the grid show only whether the project pas
 ## Why finish every version of the project?
 
 Once I could reuse endings, I had a second question. How much code did I need to generate in the first place?
+
+In the exploratory data, the first change used just **5.3% of the total tokens on Qwen and 6.8% on gpt-oss**, counting prompts and outputs. Almost all the tokens went into the five changes that followed. That’s why reusing just a few endings can save so much.
 
 I had 16 saved attempts per project. I simulated keeping only the first change from 14 of them, and keeping the other two runs in full. Those two supplied the endings. I graded each of the remaining 14 starts against both endings, for **28 pairings**.
 
@@ -160,6 +166,23 @@ The lower ends of the 95% bootstrap intervals were 3.48 and 6.49 attempts. I rou
 
 </details>
 
+## What happens when the patches conflict?
+
+On real repositories, sometimes the later patch won’t even apply. I tried 96 swaps across nine tasks in Django, attrs and Starlette. A standard three-way merge worked for 49 of them.
+
+I thought I could ask a model to resolve the conflicts. Then I gave it 17 first patches I knew were broken. **It silently fixed the original bug in 12 of 17 cases.** I would have given the first patch credit for a fix the model made during grading.
+
+I switched to a three-way diff (`diff3`), limited edits to the conflict and checked that the merge preserved the change under test. False passes fell from **12/17 to 0/17**. Fourteen merges preserved the failure, the guard caught two attempted fixes and one conflict stayed unresolved.
+
+| Across 96 swaps | Result |
+|---|---:|
+| Standard merge applied | 49/96 (51%) |
+| Guarded merge applied | 75/96 (78%) |
+| Agreed with a fresh second patch when applied | 72/75 (96%) |
+| Agreed across all attempts | 72/96 (75%) |
+
+Repair averaged **531 payload tokens per attempted swap** versus **2,597** to write a fresh second patch, about one fifth as many. This was a small exploratory check on two-patch sequences. I still need to see whether it holds up on longer projects.
+
 ## Did the agent actually get better?
 
 This was the part I cared about most. **No clear win.**
@@ -196,7 +219,39 @@ I also found that the replay sampler and live sampler used different system prom
 
 </details>
 
-## How can the grades get better without helping training?
+## Did cleaner feedback also make it quieter?
+
+Here’s the part I missed. Say two answers get grades of 9 and 5. Now give them 8 and 7. The same answer wins, but if I use the gap to teach the model, the second pair gets a quarter of the weight.
+
+I divided both methods’ scores by the same number after subtracting the group average. Averaging over endings brought scores closer together. In the three Qwen training runs per method, **the typical weight on each answer fell 36%**. The gradients shrank almost exactly as much.
+
+| Qwen training | Standard | Shared |
+|---|---:|---:|
+| Typical training weight (advantage RMS) | 1.141 | 0.726 |
+| Average gradient norm | 0.200 | 0.127 |
+| Policy change (KL at update 25) | 0.0176 | 0.0102 |
+
+KL tracks how far the model’s predictions moved from the reference model. It fell about 42%. So I tried a simple fix **offline**. Instead of always dividing by 0.8, I used a running estimate of the size of the weights in recent batches (`ema_rms`).
+
+I checked whether the biggest positive weights went to answers that did well on fresh attempts. Here’s how much better or worse shared grading scored than standard grading on that check.
+
+| Offline estimate | Fixed scale | Running scale |
+|---|---:|---:|
+| Qwen3.5-9B | −0.0613 | +0.1331 |
+| gpt-oss-20B | −0.0507 | +0.1392 |
+
+The estimated advantage flipped from negative to positive on both models. **I haven’t retrained with that fix.** The smaller weights could explain part of the training result. They can’t explain what happens when the grades tie.
+
+<details>
+<summary>What the offline numbers mean</summary>
+
+I averaged each training weight times the answer’s score on fresh attempts, centered within its group, then subtracted the standard method’s average. A negative difference means less estimated reward per step than the baseline. These are proxy units, not percentage points of tasks solved.
+
+This separate check used 30 confirmation projects per model, groups of eight starts and batches of eight groups. The running estimate used a decay of 0.85. Adjusted 98.33% bootstrap intervals for the running-scale differences were +0.086 to +0.205 on Qwen and +0.088 to +0.193 on gpt-oss. The fixed-scale interval included zero on Qwen. This checks the weights against saved outcomes without updating a model.
+
+</details>
+
+## What if the best answers tie?
 
 Imagine ten answers. Eight break immediately. Two pass. A grader can look great by putting those two above the other eight and still have no idea which of the two I should build on.
 
