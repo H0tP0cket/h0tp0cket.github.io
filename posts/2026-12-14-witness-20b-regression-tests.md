@@ -39,7 +39,7 @@ A test that never runs and a test that reproduces the bug but misses one edge ca
 
 I trained on 665 completions in 170 balanced groups across 115 repos. Only 23 of the 85 groups with broken patches contained both a real catch and a valid miss. I changed the update in those 23 groups.
 
-<div class="credit-math"><i>Catch</i> gains a share of Δ &nbsp; · &nbsp; <i>Valid miss</i> loses a share of Δ</div>
+<p class="credit-math">I gave more weight to tests that caught the bug and less to tests that ran but missed it.</p>
 
 I shifted half the group’s positive advantage mass toward catches and subtracted the same total from valid misses. The bonus sums to zero. I then rescaled the batch to preserve mean absolute advantage. I also tripled the weight on the final answer tokens for both the policy loss and the penalty for drifting from the base model. A hundred tokens of Python can carry the decision after 1,500 tokens of reasoning.
 

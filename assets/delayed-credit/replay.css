@@ -7,8 +7,6 @@ article:has(#credit-replay) details {margin:1.4rem 0; padding-top:.55rem}
 article:has(#credit-replay) summary {font-size:.92rem; color:#8b300e}
 article:has(#credit-replay) strong {font-weight:600}
 article:has(#credit-replay) figure img {border:1px solid #eeeee8}
-.credit-math {font-family:Georgia,serif; text-align:center; padding:.9rem .3rem; margin:0 0 1rem; font-size:clamp(16px, 4vw, 23px); background:#fbfbf8; line-height:1.8}
-.credit-math i {color:#a6360b}
 #credit-replay, .credit-methods {font-family:"Helvetica Neue",Helvetica,sans-serif;background:#fbfbf8;border:1px solid #e2e3de;color:#131515;line-height:1.36}
 #credit-replay {padding:clamp(10px,3vw,26px)}
 #credit-replay .r-controls {display:flex;gap:6px;flex-wrap:wrap;margin-bottom:1rem}

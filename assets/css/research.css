@@ -21,6 +21,7 @@ article {max-width:810px;margin:auto}
 article .article-header {margin-bottom:1.45rem;padding-bottom:1.35rem}
 .article-header h1 {font-size:clamp(2rem,5vw,2.55rem);text-wrap:balance}
 .article-body {line-height:1.57}
+.article-body .credit-math {font-size:1.12em;line-height:1.45;margin:0 0 1.25rem;overflow-wrap:anywhere;text-wrap:pretty}
 .article-body h2 {font-size:1.52rem;margin-top:2.4rem;text-wrap:balance}
 .article-body [id] {scroll-margin-top:110px}
 .article-body details {margin:1.4rem 0;padding-top:.55rem}
@@ -66,7 +67,6 @@ article .article-header {margin-bottom:1.45rem;padding-bottom:1.35rem}
  .plot:not(.miniature) {font-size:15px}
  .article-body table {font-size:.83rem}
  .article-body th,.article-body td {white-space:normal;padding:.45rem .24rem;line-height:1.35}
- .article-body .credit-math {font-size:.92rem;overflow-wrap:anywhere}
 }
 @media(max-width:400px) {
  .brand-logo {height:29px}
