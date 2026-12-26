@@ -1,21 +1,21 @@
 ---
 title: "Can we teach coding agents to write code we can build on?"
 slug: "learning-from-failed-runs"
-subtitle: "Six attempts at a billing app. All six failed. The model had already written every line it needed."
-summary: "Reusing later code gave me a better way to grade early decisions with about half the tokens on 30 synthetic projects. The first training test showed no clear gain."
+topic: "Multi-step RL"
+highlight: 2
+preview: "alignment"
+subtitle: "Six attempts at a billing app. All six failed. Between them, the agent had written every line it needed."
+summary: "Reusing later code gave better grades for roughly half the tokens on synthetic projects. Training with those grades lost by 2.98 points on a follow-up check."
 date: "2026-12-24"
-updated: "2026-12-24"
+updated: "2026-12-25"
 og_image: "/assets/img/delayed-credit/01-grading.png"
-thumb: "/assets/img/delayed-credit/01-grading.png"
 ---
-
-<link rel="stylesheet" href="/assets/delayed-credit/replay.css">
 
 Ever merged a PR that passed every test, then spent the next five PRs working around it?
 
 I kept thinking about the reverse. What if the first change was good, but the agent messed up five steps later? If I give the whole run a zero, how does it learn which part to keep?
 
-I tried swapping the first change between runs and testing the result. **I graded 14 versions of the first change more accurately than I’d graded six, using about half the tokens.** I saw that on two models across 30 synthetic projects. When I tried training an agent with feedback from swaps, I didn’t see a clear gain.
+My idea was to hold the later code fixed and change just the first piece. That gave me a much better way to grade an early decision in a controlled setting. **Training with those grades was a different story.**
 
 <figure>
   <video controls playsinline muted preload="metadata" width="1280" height="720" style="display:block;width:100%;height:auto" poster="/assets/img/delayed-credit/replay-poster.png" src="/assets/img/delayed-credit/reusing-later-code.mp4" aria-label="Six runs form 36 combinations of first changes and later code. The animation shows the grading comparison and separate training result.">
@@ -31,11 +31,6 @@ In one synthetic Python project I asked gpt-oss-20B to build a small subscriptio
 Look at runs A and B. Both passed the first request. Both failed on collections. B also failed to import the CSV.
 
 I took the code that calculates charges from A and dropped it into B. I left B’s other five modules alone. **Everything passed.** Even the importer and collections code I’d just watched fail.
-
-<figure>
-  <img src="/assets/img/delayed-credit/02-billing.png" width="1920" height="1080" loading="lazy" alt="Run A passed five requests and B passed four. Combining A’s first module with B’s last five passed all six." />
-  <figcaption>The letter tells you which run wrote the code. The reverse swap failed. This narrows the difference down to the first module, which contains several functions.</figcaption>
-</figure>
 
 Grading the first request alone gives A and B a tie. Grading only whether the whole app works gives them another tie. Holding the later code fixed finally gives me a reason to prefer A in this case.
 
@@ -58,13 +53,9 @@ In the billing example, none of the first six runs worked on its own. Exactly on
   <figcaption>Pick a square to see the saved result. The diagonal shows the original runs. A check means all six requests passed. Both examples come from gpt-oss-20B. I picked them after seeing the results.</figcaption>
 </figure>
 
-There’s a catch. Code written after B might rely on details of B. If I’d actually started the agent from A, it might have written something different. A swap tells me what works together. To find out how well that predicts what the agent will do next, I need fresh runs too.
+## What does sharing an ending tell us?
 
-## Where this fits into RL
-
-When I grade saved code offline, I get a score. In reinforcement learning (RL), I use that score to change what the model is more likely to write next time. The tricky part is deciding **how much credit the first change deserves**.
-
-Here are four ways to answer that question for the same two starting solutions.
+In my baseline, the agent generates several complete attempts. I use each run’s score to reinforce or discourage the first change. The problem is that a good start can get unlucky five requests later.
 
 <figure>
 <div class="credit-methods">
@@ -76,15 +67,7 @@ Here are four ways to answer that question for the same two starting solutions.
 <figcaption>Each circle is a first change. Each box stands for five later changes. Dashed boxes require new model calls. The orange boxes reuse saved code.</figcaption>
 </figure>
 
-In outcome-based [GRPO](https://arxiv.org/abs/2402.03300), the model generates several answers and learns from how each scored relative to the group. My baseline uses that idea. I grade a first change by how its own run did across all six requests. With replay, I let that change earn credit in other runs too. The part I’m experimenting with is the grade that goes into training.
-
-Fresh attempts let the agent adapt. Replay gives every candidate the same later code to work with. Could replay predict how well a fresh attempt would go?
-
-Think of two developers getting graded on different follow-up work. One gets a straightforward feature. The other inherits a mess. How much of the grade tells you who wrote the better first change?
-
-In an exploratory replay, I separated out differences between starting solutions. **Which ending I used explained about 89% of the remaining variation in scores** (89.2% on Qwen and 89.3% on gpt-oss). Giving both starts the same ending cancels out whatever makes that ending easier or harder for everyone. Statisticians call this a *paired block design*. The tests stay fixed. I’m sharing the actual code written for the next five requests.
-
-### The math, with a real example
+On exploratory synthetic projects, after accounting for differences between starts, the choice of ending explained **89.2% of the remaining score variation on Qwen and 89.3% on gpt-oss**. Using the same ending for both starts cancels out what made that ending easy or hard for everyone. That’s a paired comparison.
 
 Call the score for start A with ending C **R(A, C)**. If I use two shared endings, I average the two scores.
 
@@ -109,26 +92,18 @@ The maximum is 5.68559. The checks in the grid show only whether the project pas
 
 </details>
 
-## Why finish every version of the project?
+## Why 14 starts and two endings?
 
-Once I could reuse endings, I had a second question. How much code did I need to generate in the first place?
+I already had 16 attempts per project. I simulated stopping 14 after the first request and letting the other two finish. Those two supplied the endings for the 14 starts. That gives me 28 combinations to test. No start gets its own ending, and the number 14 comes from the size of the saved batch. I haven’t shown it’s optimal.
 
-In the exploratory data, the first change used just **5.3% of the total tokens on Qwen and 6.8% on gpt-oss**, counting prompts and outputs. Almost all the tokens went into the five changes that followed. That’s why reusing just a few endings can save so much.
-
-I had 16 saved attempts per project. I simulated keeping only the first change from 14 of them, and keeping the other two runs in full. Those two supplied the endings. I graded each of the remaining 14 starts against both endings, for **28 pairings**.
-
-That’s where 14 comes from. Setting the two originals aside means nobody gets to use an ending written specifically for their own solution. I tried other splits too. This one looked promising enough to check on a separate set of projects.
+The first request accounted for only 5.3% of the tokens on Qwen and 6.8% on gpt-oss in the exploratory data. Most of the cost was in finishing the project.
 
 <figure>
   <img src="/assets/img/delayed-credit/01-grading.png" width="1920" height="1200" loading="lazy" alt="The baseline grades six complete runs. Keeping two full runs out of 16 lets us grade the other 14 starts against both endings. Agreement rose from 0.725 to 0.919 on Qwen and from 0.669 to 0.894 on gpt-oss." />
   <figcaption>Each circle represents a first change. The striped boxes are the only later changes I count toward generation in the shared setup. The cost includes both complete runs.</figcaption>
 </figure>
 
-I checked the grades against **eight fresh attempts to finish each starting solution**. Did starts with higher grades actually do better when the agent wrote the rest from scratch?
-
-On 30 synthetic projects per model, agreement improved on both models. Qwen used **47.8%** as many grading tokens as six full runs. For gpt-oss it was **50.6%**.
-
-One obvious objection is that I changed two things. Maybe the grades look better just because I compared more starts. So I went back and scored the **same 14 starts** using their own endings. Agreement barely moved from the six-run baseline.
+I checked each grade against eight fresh continuations of that start. On 30 synthetic projects per model, **14 + 2 used 47.8% of the baseline’s prompt and output tokens on Qwen and 50.6% on gpt-oss.** Higher agreement means the grade better tracked what happened when the agent wrote new code. It measures a different thing from solve rate.
 
 | How I graded the first change | Qwen3.5-9B | gpt-oss-20B |
 |---|---:|---:|
@@ -136,7 +111,7 @@ One obvious objection is that I changed two things. Maybe the grades look better
 | 14 starts, each with its own ending | 0.724 | 0.670 |
 | 14 starts, two shared endings | **0.919** | **0.894** |
 
-These are agreement scores. A score of 0.919 doesn’t mean the agent solved 91.9% of projects. The middle row is a follow-up check, and generating all 14 endings costs more.
+The middle row is the important control. Generating more starts and keeping each one’s own ending barely moved agreement.
 
 <details>
 <summary>What I counted, what I left out and how uncertain the result is</summary>
@@ -151,14 +126,12 @@ I counted prompts and outputs using saved token logs. Qwen went from 51,287 to 2
 
 </details>
 
-## What if I already paid for six full runs?
+<details>
+<summary>What if I already generated six complete runs?</summary>
 
 I can still use the other five endings to double-check each start. On **60 other synthetic projects**, I estimated how many fresh attempts I’d need to average to get a grade this reliable.
 
 A conservative estimate was **three per start on Qwen and six on gpt-oss**. This is an estimate of grading accuracy. The six endings still came from just six runs, however many ways I recombined them.
-
-<details>
-<summary>How I got three and six</summary>
 
 I gave each start 30% of its own score and 70% of its average score with the other five endings. For four starts per project I used eight fresh continuations each to estimate how much outcomes varied. I compared the mean squared error of the centered grades against the estimated error of averaging different numbers of fresh attempts. I corrected for noise in the reference and fit the comparison scale on other projects.
 
@@ -166,39 +139,32 @@ The lower ends of the 95% bootstrap intervals were 3.48 and 6.49 attempts. I rou
 
 </details>
 
-## What happens when the patches conflict?
+<details>
+<summary>How often does a better first choice actually help?</summary>
 
-On real repositories, sometimes the later patch won’t even apply. I tried 96 swaps across nine tasks in Django, attrs and Starlette. A standard three-way merge worked for 49 of them.
+I took the distinct first solutions that passed, ranked them using eight fresh endings each and scored the winner on eight different endings. Then I swapped the halves. Compared with choosing a passing solution at random, here’s the gain in finishing all six requests.
 
-I thought I could ask a model to resolve the conflicts. Then I gave it 17 first patches I knew were broken. **It silently fixed the original bug in 12 of 17 cases.** I would have given the first patch credit for a fix the model made during grading.
+| Choice available | gpt-oss | Qwen |
+|---|---:|---:|
+| All options, 60 projects | +9.37 points | +2.90 points |
+| Two each, 55 projects where both had a choice | +2.44 | +1.34 |
+| Two each, after removing flagged projects | ≈ +0.67 | ≈ +0.67 |
 
-I switched to a three-way diff (`diff3`), limited edits to the conflict and checked that the merge preserved the change under test. False passes fell from **12/17 to 0/17**. Fourteen merges preserved the failure, the guard caught two attempted fixes and one conflict stayed unresolved.
+In the first row, a project with no choice contributed zero. The last row was a follow-up on 39 projects. Some first solutions could pass incomplete tests while already containing a bug. The model gap shrank when I limited the options, and these numbers include the benefit of catching existing bugs. They can’t tell me how much foresight the model learned.
 
-| Across 96 swaps | Result |
-|---|---:|
-| Standard merge applied | 49/96 (51%) |
-| Guarded merge applied | 75/96 (78%) |
-| Agreed with a fresh second patch when applied | 72/75 (96%) |
-| Agreed across all attempts | 72/96 (75%) |
+</details>
 
-Repair averaged **531 payload tokens per attempted swap** versus **2,597** to write a fresh second patch, about one fifth as many. This was a small exploratory check on two-patch sequences. I still need to see whether it holds up on longer projects.
+## Did training improve?
 
-## Did the agent actually get better?
+I trained Qwen3.5-9B two ways. Both got six full runs per group. One learned from each run’s own score. The other also got feedback from the five swaps. I only updated the model on the first change. This was a separate training experiment. Neither arm used the 14 + 2 layout.
 
-This was the part I cared about most. **No clear win.**
+<!-- chart:training -->
 
-I trained Qwen3.5-9B two ways. Both got six full runs per group. One learned from each run’s own score. The other also got feedback from the five swaps. I only updated the model on the first change.
+**The original replay was inconclusive.** On 54 synthetic test projects and three paired seeds, shared grading trailed by 0.25 percentage points (95% interval −1.23 to +0.70). Then I noticed that the replay sampler had used a different prompt from training.
 
-That distinction matters. The training test asks whether I can learn more from the same six runs. I haven’t trained on the cheaper 14-start setup.
+**On the training prompt, shared grading lost.** I took first answers from the live runs and rescored them against the same saved endings. Ordinary RL improved on the untrained model by 4.52 points. Shared grading finished 2.98 points behind ordinary RL (95% interval −4.88 to −1.31). The first request itself passed 63.73% versus 68.36% of the time. Sampling also changed, so I can’t attribute the difference between evaluations solely to the prompt.
 
-<figure>
-  <img src="/assets/img/delayed-credit/03-training.png" width="1920" height="1200" loading="lazy" alt="In replay Qwen passed 44.79% of later requests with standard grading and 44.54% with shared grading. The lower illustration shows two initially passing solutions diverging over later changes." />
-  <figcaption>The bars show the measured result across 54 test projects. The bottom is an illustration of the kind of training example I want to find.</figcaption>
-</figure>
-
-In replay, standard training passed 44.79% of later requests and shared grading passed 44.54%. The small difference could go either way.
-
-I also let both agents write the entire project. The one trained with swaps finished **77 of 648** attempts. Standard training finished **73 of 648**. Four extra finishes is well within the uncertainty, and the swap-trained model passed the first request less often, 413 times versus 443.
+**When the agent wrote all six changes itself**, shared training finished 77/648 projects versus 73/648. The interval for that gain ran from −1.70 to +2.93 points.
 
 <details>
 <summary>The training equations and the checks behind the result</summary>
@@ -213,17 +179,13 @@ In both versions I subtracted the average grade of the six starts and divided by
 
 I evaluated update 25 for three paired seeds. On 54 test projects I sampled 16 starts per checkpoint, including the base model, for 6,048 first answers. The primary metric was the fraction of requests two through six that passed with saved later code, weighting Qwen and Astra endings equally. The base scored 43.92%.
 
-Shared minus standard was −0.25 percentage points, with a 95% interval from −1.23 to +0.70. The three seed differences were +0.16, −0.59 and −0.33 points. My rule required improvement on all three and an interval above zero. Excluding ten projects previously used to explore the recipe left −0.63 points on the other 44. On full live projects, the difference was +0.62 points with a 95% interval from −1.70 to +2.93.
-
-I also found that the replay sampler and live sampler used different system prompts and seeds. The replay sampler omitted the project name and module instructions. I rescored 1,512 saved live attempts including the base model and reproduced every original pass vector. Using those first answers with the saved endings moved the replay difference to −2.98 points. Two of 10,584 combinations timed out and stayed in the denominator. This follow-up can’t separate the effects of the prompt and sampling.
+The primary comparison required improvement on all three seeds and an interval above zero. The three differences were +0.16, −0.59 and −0.33 points. Dropping ten projects previously used for exploration left −0.63 points on the remaining 44. The follow-up rescored 1,512 live attempts. Two timeouts stayed in the denominator of 10,584 combinations.
 
 </details>
 
-## Did cleaner feedback also make it quieter?
+## What went wrong with the updates?
 
-Here’s the part I missed. Say two answers get grades of 9 and 5. Now give them 8 and 7. The same answer wins, but if I use the gap to teach the model, the second pair gets a quarter of the weight.
-
-I divided both methods’ scores by the same number after subtracting the group average. Averaging over endings brought scores closer together. In the three Qwen training runs per method, **the typical weight on each answer fell 36%**. The gradients shrank almost exactly as much.
+Averaging scores made them closer together. With a fixed divisor, that also made the learning weights smaller.
 
 | Qwen training | Standard | Shared |
 |---|---:|---:|
@@ -231,61 +193,86 @@ I divided both methods’ scores by the same number after subtracting the group 
 | Average gradient norm | 0.200 | 0.127 |
 | Policy change (KL at update 25) | 0.0176 | 0.0102 |
 
-KL tracks how far the model’s predictions moved from the reference model. It fell about 42%. So I tried a simple fix **offline**. Instead of always dividing by 0.8, I used a running estimate of the size of the weights in recent batches (`ema_rms`).
+In one training seed, **16 of 391 perfect runs got a negative weight** under shared grading, versus 0 of 400 with ordinary grading. In 15 of those 16, the code exposed different names from the ones another ending expected. A mismatch can look like poor foresight even when the agent could adapt.
 
-I checked whether the biggest positive weights went to answers that did well on fresh attempts. Here’s how much better or worse shared grading scored than standard grading on that check.
+<details>
+<summary>Could matching the size of the updates fix it?</summary>
+
+I replaced the fixed divisor in replay with a running estimate of the size of the advantages. Here’s the estimated change in reward pressure versus ordinary grading.
 
 | Offline estimate | Fixed scale | Running scale |
 |---|---:|---:|
 | Qwen3.5-9B | −0.0613 | +0.1331 |
 | gpt-oss-20B | −0.0507 | +0.1392 |
 
-The estimated advantage flipped from negative to positive on both models. **I haven’t retrained with that fix.** The smaller weights could explain part of the training result. They can’t explain what happens when the grades tie.
-
-<details>
-<summary>What the offline numbers mean</summary>
-
 I averaged each training weight times the answer’s score on fresh attempts, centered within its group, then subtracted the standard method’s average. A negative difference means less estimated reward per step than the baseline. These are proxy units, not percentage points of tasks solved.
 
 This separate check used 30 confirmation projects per model, groups of eight starts and batches of eight groups. The running estimate used a decay of 0.85. Adjusted 98.33% bootstrap intervals for the running-scale differences were +0.086 to +0.205 on Qwen and +0.088 to +0.193 on gpt-oss. The fixed-scale interval included zero on Qwen. This checks the weights against saved outcomes without updating a model.
 
+This is a reason to test the scale. It doesn’t establish that the smaller weights caused the training loss.
+
 </details>
 
-## What if the best answers tie?
-
-Imagine ten answers. Eight break immediately. Two pass. A grader can look great by putting those two above the other eight and still have no idea which of the two I should build on.
-
-I found a version of that problem in the data. On **15 of 30 gpt-oss projects**, the passing starts tied under every shared ending I checked, yet fresh attempts sometimes succeeded and sometimes failed. Some of that could be luck. The grades gave me no way to tell.
-
-I also tried picking the longest answer that passed the first request. When I let the model finish from there, the replay grader didn’t reliably beat that rule on either model.
+I also asked whether sharing helped mostly by silencing noisy groups. On 30 gpt-oss projects, alignment with a reference gradient rose from 0.419 to 0.662 just by keeping ordinary scores on the groups where sharing made an update. Shared grades with four endings reached 0.742. Only six groups were active, and three supplied over 90% of the absolute dot product. The mask itself needed both sets of scores. I can’t yet turn it into a cheap training rule.
 
 <details>
-<summary>How often ties happened and what the model learned from</summary>
+<summary>Was the benefit in the grades, the groups or the token count?</summary>
 
-Across the 14-start groups with at least two passing answers, the two shared endings gave different scores to passing answers in only 44% of groups on Qwen and 33% on gpt-oss. A large improvement on some groups can coexist with ties on many others.
+<!-- chart:credit -->
 
-For the length check I tried all 120 choices of two endings, kept groups where every start failed and averaged ties. I evaluated each pick with eight fresh continuations. On the confirmation projects, the shared grader versus length finished all six requests 15.60% versus 15.87% of the time on Qwen and 35.82% versus 38.46% on gpt-oss. Both difference intervals included zero.
+The gradient check used 360 first answers with length differences accounted for. I measured whether each proposed update pointed in the same direction as an update based on independent endings. I never applied the updates. When each project got one vote, the advantage of sharing two endings was +0.043, with an interval from −0.045 to +0.117.
 
-In 7,200 training examples, differences among already-passing answers accounted for 21% of the shared method’s squared training weights, versus 56% for the baseline. Some extra variation could be luck. The shared method also produced smaller gradients. A different scale could affect learning strength, but multiplying two identical scores by a bigger number leaves them tied.
+In a separate replay on the same 30 projects, I checked the **weights** assigned to 12 starts across 1,920 choices of samples. I counted a zero when the group supplied no direction. Ordinary grades scored 0.1270 per project versus 0.1139 with four shared endings. Restricting both to the same active groups changed that to 0.0666 versus 0.0999. Sharing can change which answers get rewarded even after accounting for which groups get skipped.
 
-</details>
-
-## What I’d try next
-
-I want more examples like the billing app, with one extra check. **Does the same first change keep winning when the agent writes the rest again?** One successful swap is a clue. I’d want to see the difference repeat before teaching it to the model.
-
-When I looked back at gpt-oss, just three of the 30 projects accounted for most of the link between higher grades and later success among passing starts. That makes me curious whether finding the right examples matters more than tweaking the formula.
-
-<details>
-<summary>What “three projects” means</summary>
-
-I ranked projects by how closely higher shared grades among passing answers tracked full-project success over eight fresh attempts per answer. I measured that relationship again using eight other attempts. Freight customs, fleet dispatch and port berthing accounted for 89.7% of the positive covariance in the second half. It tells me how concentrated the association was. I can’t infer how much the model learned from those projects. I’d already seen both halves, and the equivalent check on Qwen’s exploratory set was inconsistent. I’m treating this as a lead.
+Per generated token the picture looked better. But dropping three influential projects made the result at matched token cost uncertain. The token count also leaves out tests and training.
 
 </details>
 
-First I’d look for those decisions cheaply in runs we already have. Then I’d give both training methods the same examples. I’d compare each against training on the usual mix. If both improve, better examples may be doing the work. If replay adds something on top, that’s a reason to keep it.
+And if I just wanted to **pick one answer**, the longest passing code beat shared scores on all four synthetic panels I checked. On the gpt-oss confirmation set it scored 38.46% versus 34.89%.
 
-The result I want is pretty simple. Can an agent finish **more unfamiliar projects per GPU-hour** without getting worse at the first request? And when the next PR comes in, can it build on what it wrote?
+## What changes on real repositories?
+
+A patch written for one checkout may conflict with another. I asked a model to resolve conflicts on 17 deliberately broken starting patches. It silently fixed the original bug in **12/17**. That would give the first patch credit for the repair.
+
+I restricted edits to conflicts with a three-way merge and checked whether the change under test survived. False passes fell to **0/17**. Fourteen kept the original failure and the others didn’t yield a false pass.
+
+| Across 96 swaps | Result |
+|---|---:|
+| Standard merge applied | 49/96 (51%) |
+| Guarded merge applied | 75/96 (78%) |
+| Agreed with a fresh second patch when applied | 72/75 (96%) |
+| Agreed across all attempts | 72/96 (75%) |
+
+Repair used 531 payload tokens per attempted swap versus 2,597 for a fresh second patch. The 96% agreement is conditional on applying the patch. Across nine discovery tasks, fresh second attempts never separated the passing first solutions. Eight tasks always passed and one always failed. Getting the merge right still leaves the harder question open.
+
+### Can a small model learn from these histories?
+
+I trained Inkling 2 Mini on 18 two-request histories from six repos, with four attempts each. It could edit one function per request. Success required passing the first request immediately and both suites after the second edit. Supervised fine-tuning used positive examples from the same rollouts. This pilot used ordinary rewards.
+
+| Seven development histories from three other repos | First passed | Both steps completed |
+|---|---:|---:|
+| Base | 10/28 | 2/28 |
+| Supervised | 10/28 | 2/28 |
+| On-policy RL | 11/28 | 2/28 |
+| Separate run replacing six histories with generated tasks | 13/28 | 3/28 |
+
+Every completion in the two RL pilots came from **one SQLParse history**. I changed task difficulty and checks in the mixed run. One more solve on an already examined set can’t establish transfer. Two blind reviewers each spotted the generated titles 36/36 times. Rewriting real requests was harder to identify, at 32/56 each, but those judgments came from just 14 histories.
+
+I also tried sharing follow-ups from the real-only training run. Of 22 possible directed swaps between passing starts, only two passed the compatibility checks. Both still failed the second request. I never got two starts I could compare under a common third ending.
+
+The editing limit mattered. Replaying the developers’ own first fixes worked on 6/18 histories with one function, 16/18 with one file and 18/18 with all relevant files. In a separate four-history check with multiple files and public guides, Claude and Neon each completed 2/4. All edits cleared the parser. Three original developer changes also broke older tests, so I check new requirements and regressions separately.
+
+## What actually got faster?
+
+<!-- chart:cost -->
+
+The three timings cover **different work**. The generation test used reconstructed prompts and fixed output lengths. The update test skipped zero-weight batches of examples while keeping the original denominator. Across two cached replays in reversed order, the update saving was 35.6%. A positive penalty for drifting from the base model can still produce gradients on zero-reward data.
+
+In the real-only pilot, all four first attempts failed in 13 groups. Under the strict reward, **52 of 72 follow-ups could no longer earn any credit**. They consumed 41.7% of generated tokens. Regrading without them kept every training weight and completion decision. If the goal included recovering from a bad first edit, that shortcut could throw away useful experience.
+
+In a timing simulation I waited for the first grades before asking for any follow-ups. I charged full generation time if even one follow-up remained in a batch. That projected **1.20×** overall speed, falling to **1.13×** with one influential batch removed.
+
+I’d now measure whether the same saving survives waiting for grades, generating new answers and updating the model. The test I care about is **more complete projects on unseen repositories per GPU-hour**. To learn foresight specifically, I need many more cases where two starts work today and fresh follow-ups reliably favor one tomorrow.
 
 <details>
 <summary>Related work and where this fits</summary>

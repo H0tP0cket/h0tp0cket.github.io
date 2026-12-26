@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { chart } from "./figures.mjs";
 import { marked } from "marked";
 
 const ROOT = process.cwd();
@@ -16,7 +17,7 @@ const SITE = {
   githubUrl: "https://github.com/H0tP0cket",
   baseUrl: "https://h0tp0cket.github.io",
   description:
-    "Personal site and notes by Sid, student at Berkeley.",
+    "Sid’s independent research on coding agents, reinforcement learning, search and evaluation.",
 };
 
 marked.setOptions({
@@ -150,6 +151,9 @@ function renderShell({
   <meta name="twitter:description" content="${escapeHtml(description)}" />
   ${fullImage ? `<meta name="twitter:image" content="${escapeHtml(fullImage)}" />` : ""}
   <link rel="stylesheet" href="/assets/css/style.css" />
+  <link rel="stylesheet" href="/assets/delayed-credit/replay.css" />
+  <link rel="stylesheet" href="/assets/css/research.css" />
+  <script defer src="/assets/figures.js"></script>
   ${extraHead}
 </head>
 <body>
@@ -174,11 +178,11 @@ function renderShell({
       ${content}
     </div>
   </main>
-  <footer class="site-footer">
+  ${activeNav === "about" ? "" : `<footer class="site-footer">
     <div class="wrap site-footer-inner">
       &copy; 2026 Sid
     </div>
-  </footer>
+  </footer>`}
   <script>
     (function () {
       const fill = document.getElementById("header-progress-fill");
@@ -238,9 +242,12 @@ function build() {
       const { meta, body } = parseFrontmatter(raw);
       if (meta.draft === "true") return null;
       const slug = meta.slug || file.replace(/^\d{4}-\d{2}-\d{2}-/, "").replace(/\.md$/, "");
-      const html = wrapTables(marked.parse(body));
+      const html = wrapTables(marked.parse(body)).replace(/<!-- chart:([a-z]+) -->/g, (_, key) => chart(key));
       return {
         slug,
+        priority: Number(meta.highlight || 0),
+        topic: meta.topic || "",
+        preview: meta.preview || "",
         title: meta.title || slug,
         subtitle: meta.subtitle || "",
         summary: meta.summary || meta.subtitle || "",
@@ -256,6 +263,35 @@ function build() {
     })
     .filter(Boolean)
     .sort((a, b) => b.date.localeCompare(a.date));
+
+  const legacy = {
+    "12kb-bug-faked-936-agent-runs": "what-agent-experiments-measure#detect",
+    "rewind-win-was-a-fake-prompt": "what-agent-experiments-measure#rewind",
+  };
+  const paths = new Set(Object.keys(legacy));
+  const titles = new Set();
+  const priorities = new Set();
+  for (const post of posts) {
+    const normalized = post.title.trim().toLowerCase();
+    if (!/^[a-z0-9-]+$/.test(post.slug) || paths.has(post.slug) || titles.has(normalized))
+      throw Error("Duplicate or invalid article "+post.slug);
+    if (post.priority && priorities.has(post.priority)) throw Error("Duplicate homepage rank");
+    if (post.priority) priorities.add(post.priority);
+    paths.add(post.slug);
+    titles.add(normalized);
+  }
+  for (const [from, dest] of Object.entries(legacy)) {
+    const [to, anchor] = dest.split("#");
+    const post = posts.find(p => p.slug === to);
+    if (!post?.html.includes('id="'+anchor+'"')) throw Error("Broken redirect "+from);
+    const target = "/notes/"+to+"/";
+    const dir = path.join(DIST_DIR,"notes",from);
+    fs.mkdirSync(dir,{recursive:true});
+    fs.writeFileSync(path.join(dir,"index.html"), `<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="robots" content="noindex"><link rel="canonical" href="${SITE.baseUrl}${target}">
+<meta http-equiv="refresh" content="0;url=${target}#${anchor}"><title>${escapeHtml(post.title)}</title></head>
+<body><a href="${target}#${anchor}">${escapeHtml(post.title)}</a></body></html>`);
+  }
 
   // Individual note pages: /notes/<slug>/ (full width, collapsible citation)
   for (const post of posts) {
@@ -283,6 +319,7 @@ function build() {
         <div class="article-body">
           ${post.html}
         </div>
+        <nav class="next-note" aria-label="More research"><a href="/notes/">← All notes</a></nav>
         <details class="cite-drop">
           <summary>
             <span>Citation if needed.</span>
@@ -315,62 +352,31 @@ function build() {
     fs.writeFileSync(path.join(outDir, "index.html"), pageHtml, "utf8");
   }
 
-  function renderNoteRows(items, { headingTag = "h3", compact = false } = {}) {
-    return items
-      .map((p) => {
-        const href = `/notes/${escapeHtml(p.slug)}/`;
-        const thumbHtml = p.thumb
-          ? `<a class="note-thumb-link" href="${href}" tabindex="-1" aria-hidden="true">
-              <img class="note-thumb" src="${escapeHtml(p.thumb)}" alt="" loading="lazy" />
-            </a>`
-          : "";
-        const summaryHtml = compact
-          ? ""
-          : `<p class="note-row-summary">${escapeHtml(p.summary)}</p>`;
-        const actionBtns = compact
-          ? ""
-          : [
-              `<a class="note-action-btn" href="${href}">Note</a>`,
-              p.paperUrl ? `<a class="note-action-btn" href="${escapeHtml(p.paperUrl)}" target="_blank" rel="noopener">Paper</a>` : "",
-              p.codeUrl ? `<a class="note-action-btn" href="${escapeHtml(p.codeUrl)}" target="_blank" rel="noopener">Code</a>` : "",
-            ]
-              .filter(Boolean)
-              .join("");
-        const actionsHtml = actionBtns ? `<div class="note-row-actions">${actionBtns}</div>` : "";
-        const rowClasses = [
-          "note-row",
-          compact ? "note-row--compact" : "",
-          p.thumb ? "" : "note-row--no-thumb",
-        ]
-          .filter(Boolean)
-          .join(" ");
-        return `
-        <li class="${rowClasses}">
-          ${thumbHtml}
-          <div class="note-row-body">
-            <${headingTag} class="note-row-title"><a href="${href}">${escapeHtml(p.title)}</a></${headingTag}>
-            ${summaryHtml}
-            <div class="note-row-meta"><time datetime="${escapeHtml(p.date)}">${escapeHtml(formatDate(p.date))}</time></div>
-            ${actionsHtml}
+  function renderNoteRows(items, tag="h2") {
+    return items.map(p => {
+      const url = "/notes/"+p.slug+"/";
+      const date = p.date;
+      return `<li class="study">
+        <a class="study-link" href="${url}">
+          ${p.preview ? chart(p.preview, true) : ""}
+          <div class="study-text">
+            <div class="eyebrow">${escapeHtml(p.topic)} <span>·</span> <time datetime="${date}">${formatDate(date)}</time></div>
+            <${tag}>${escapeHtml(p.title)} <span class="go" aria-hidden="true">↗</span></${tag}>
+            <p>${escapeHtml(p.summary)}</p>
           </div>
-        </li>`;
-      })
-      .join("\n");
+        </a>
+      </li>`;
+    }).join("");
   }
 
-  // Dedicated Notes index page: /notes/
   const notesDir = path.join(DIST_DIR, "notes");
   fs.mkdirSync(notesDir, { recursive: true });
-
   const notesContent = `
     <header class="page-header">
-      <h1>Notes</h1>
-      <p class="page-lead">Working notes and empirical writeups from ongoing experiments on coding agents and evals.</p>
+      <h1>Research notes</h1>
+      <p class="page-lead">Experiments in coding, search and reinforcement learning. Each note follows one question through the results, the failed attempts and what I’d try next.</p>
     </header>
-    <ul class="note-list">
-      ${renderNoteRows(posts, { headingTag: "h2", compact: false }) || '<li class="note-row note-row--no-thumb"><div class="note-row-body"><p class="note-row-summary">First note coming soon.</p></div></li>'}
-    </ul>
-  `;
+    <ul class="studies">${renderNoteRows(posts)}</ul>`;
 
   fs.writeFileSync(
     path.join(notesDir, "index.html"),
@@ -385,18 +391,7 @@ function build() {
     "utf8"
   );
 
-  // Full-width clean About page: /
-  const recentPosts = posts.slice(0, 3);
-  const recentSection = recentPosts.length
-    ? `
-    <section class="recent-notes" aria-label="Recent notes">
-      <h2>Recent notes</h2>
-      <ul class="note-list">
-        ${renderNoteRows(recentPosts, { headingTag: "h3", compact: true })}
-      </ul>
-    </section>`
-    : "";
-
+  const featured = posts.filter(p=>p.priority>0).sort((a,b)=>a.priority-b.priority);
   const aboutContent = `
     <header class="page-header">
       <h1>hey, i'm sid.</h1>
@@ -409,7 +404,10 @@ function build() {
         Using this site to write about things I'm working on or find interesting.
       </p>
     </div>
-    ${recentSection}
+    <section aria-labelledby="selected">
+      <div class="section-line"><h2 id="selected">Highlighted work</h2><a href="/notes/">All notes →</a></div>
+      <ul class="studies">${renderNoteRows(featured, "h3")}</ul>
+    </section>
   `;
 
   fs.writeFileSync(
@@ -418,7 +416,7 @@ function build() {
       title: SITE.title,
       description: SITE.description,
       canonicalPath: "/",
-      ogImage: posts[0]?.ogImage || "",
+      ogImage: featured[0]?.ogImage || "",
       activeNav: "about",
       content: aboutContent,
     }),
